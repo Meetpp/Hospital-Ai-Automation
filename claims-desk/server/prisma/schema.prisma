@@ -1,0 +1,163 @@
+// Claims Desk database. Money is always whole rupees in an Int.
+// A null value means "not known": show it as "Check with the insurer".
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ClaimStatus {
+  POLICY_CHECK
+  PA_PREPARING
+  PA_READY
+  PA_SENT
+  CLOSED
+}
+
+enum PayerType {
+  INSURER
+  TPA
+}
+
+enum SendBy {
+  EMAIL
+  WEBSITE
+}
+
+enum DocumentType {
+  POLICY_CARD
+  PHOTO_ID
+  DOCTOR_NOTE
+  TEST_REPORT
+  OTHER
+}
+
+enum DocumentStatus {
+  UPLOADED
+  READING
+  NEEDS_CHECK
+  CONFIRMED
+  FAILED
+}
+
+enum MessageKind {
+  PA_REQUEST
+}
+
+enum MessageStatus {
+  DRAFT
+  OUT_OF_DATE
+  SENT
+  SUBMITTED
+}
+
+enum PolicySource {
+  FAKE
+  EKA
+  MANUAL
+}
+
+model Patient {
+  id     String  @id @default(uuid())
+  name   String
+  age    Int?
+  mobile String?
+  claims Claim[]
+}
+
+model Claim {
+  id                String      @id @default(uuid())
+  patientId         String
+  patient           Patient     @relation(fields: [patientId], references: [id])
+  status            ClaimStatus @default(POLICY_CHECK)
+  treatment         String?
+  doctorName        String?
+  roomType          String?
+  roomRentPerDay    Int?
+  expectedDays      Int?
+  expectedCost      Int?
+  policyId          String?
+  policy            Policy?     @relation(fields: [policyId], references: [id])
+  nameConfirmed     Boolean     @default(false) // staff confirmed the policy holder is this patient
+  policyConfirmedAt DateTime?
+  closeReason       String?
+  createdAt         DateTime    @default(now())
+  documents         Document[]
+  messages          Message[]
+  auditLogs         AuditLog[]
+
+  @@index([status])
+}
+
+model Policy {
+  id            String       @id @default(uuid())
+  insurer       String?
+  tpa           String?
+  memberId      String?
+  holderName    String?
+  validFrom     DateTime?    @db.Date
+  validUntil    DateTime?    @db.Date
+  coverLeft     Int?
+  roomRentLimit Int?
+  coPayPercent  Int?
+  source        PolicySource
+  claims        Claim[]
+}
+
+model Payer {
+  id      String    @id @default(uuid())
+  name    String    @unique
+  type    PayerType
+  sendBy  SendBy
+  address String?
+}
+
+model Document {
+  id            String         @id @default(uuid())
+  claimId       String
+  claim         Claim          @relation(fields: [claimId], references: [id])
+  type          DocumentType   @default(OTHER)
+  filePath      String
+  mimeType      String
+  extracted     Json? // what the AI read
+  confirmed     Json? // what staff confirmed
+  unclearFields String[]       @default([])
+  status        DocumentStatus @default(UPLOADED)
+  nameConfirmed Boolean        @default(false) // staff confirmed a different name on this paper is the same person
+  readError     String?
+  createdAt     DateTime       @default(now())
+
+  @@index([claimId])
+}
+
+model Message {
+  id             String        @id @default(uuid())
+  claimId        String
+  claim          Claim         @relation(fields: [claimId], references: [id])
+  kind           MessageKind
+  toAddress      String?
+  subject        String
+  body           String
+  status         MessageStatus @default(DRAFT)
+  missing        String[]      @default([]) // important facts the AI said were missing
+  idempotencyKey String?       @unique
+  sentAt         DateTime?
+  createdAt      DateTime      @default(now())
+
+  @@index([claimId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  claimId   String?
+  claim     Claim?   @relation(fields: [claimId], references: [id])
+  actor     String
+  action    String
+  createdAt DateTime @default(now())
+
+  @@index([claimId])
+}

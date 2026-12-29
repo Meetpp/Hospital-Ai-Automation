@@ -1,0 +1,26 @@
+{
+  "name": "claims-desk",
+  "private": true,
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d --wait db",
+    "db:setup": "npm run db:up && npm -w server run db:migrate && npm -w server run db:seed",
+    "dev": "npm run db:setup && concurrently -n server,web -c blue,green \"npm -w server run dev\" \"npm -w web run dev\"",
+    "test": "npm run db:up && npm -w server run test",
+    "typecheck": "npm -w server run typecheck && npm -w web run typecheck",
+    "db:studio": "npm -w server run db:studio",
+    "db:setup:local": "npm -w server run db:migrate && npm -w server run db:seed",
+    "dev:local": "npm run db:setup:local && concurrently -n server,web -c blue,green \"npm -w server run dev\" \"npm -w web run dev\"",
+    "test:local": "npm -w server run test",
+    "accuracy": "npm -w server run accuracy --",
+    "test:e2e": "npm run db:up && playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "concurrently": "^9.2.5",
+    "dotenv": "^18.0.10"
+  }
+}

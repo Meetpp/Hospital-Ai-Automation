@@ -1,0 +1,1 @@
+{ "type": "POLICY_CARD", "fields": { "patientName": "Neha Kapoor", "age": null, "insurer": "Sample Health B", "tpa": "Sample TPA", "memberId": "B-77302", "validUntil": "2027-07-02", "doctorName": null, "illness": null, "illnessSince": null, "treatment": null, "testName": null, "testDate": null } }

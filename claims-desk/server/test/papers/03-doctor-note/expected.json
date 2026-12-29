@@ -1,0 +1,1 @@
+{ "type": "DOCTOR_NOTE", "fields": { "patientName": "Neha Kapoor", "age": 34, "insurer": null, "tpa": null, "memberId": null, "validUntil": null, "doctorName": "Dr. Anil Rao", "illness": "Acute appendicitis", "illnessSince": "2026-12-20", "treatment": "Laparoscopic appendectomy", "testName": null, "testDate": null } }

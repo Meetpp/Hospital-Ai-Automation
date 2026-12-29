@@ -1,0 +1,38 @@
+{
+  "name": "server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "db:migrate": "dotenv -e ../.env -- prisma migrate deploy",
+    "db:migrate:new": "dotenv -e ../.env -- prisma migrate dev",
+    "db:seed": "dotenv -e ../.env -- tsx prisma/seed.ts",
+    "db:generate": "prisma generate",
+    "postinstall": "prisma generate",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:studio": "dotenv -e ../.env -- prisma studio",
+    "accuracy": "tsx scripts/accuracy.ts",
+    "papers:make": "node test/papers/make-papers.mjs"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^22.20.8",
+    "@types/supertest": "^7.2.1",
+    "dotenv-cli": "^11.1.0",
+    "prisma": "^6.19.3",
+    "supertest": "^7.3.2",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "dotenv": "^17.4.2",
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
+    "zod": "^4.6.7"
+  }
+}

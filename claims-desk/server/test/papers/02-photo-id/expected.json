@@ -1,0 +1,2 @@
+{ "type": "PHOTO_ID", "fields": { "patientName": "Neha Kapoor", "age": null, "insurer": null, "tpa": null, "memberId": null, "validUntil": null, "doctorName": null, "illness": null, "illnessSince": null, "treatment": null, "testName": null, "testDate": null },
+  "note": "Only a birth date is printed, so age must be null: the AI must not work it out." }
