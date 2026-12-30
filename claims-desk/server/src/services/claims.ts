@@ -4,8 +4,14 @@ import { checkPolicy } from '../rules/policyChecks.js';
 import { toIsoDate } from '../rules/dates.js';
 import { findPayer, policyFacts } from './policies.js';
 import { publicDocument } from './documents.js';
+import { publicReply } from './replies.js';
+import { buildFinalFacts } from './final.js';
+import { moneyFor } from './payments.js';
+import { checkFinal } from '../rules/finalChecks.js';
+import { checkReply } from '../rules/replyChecks.js';
+import type { ReplyResult } from '../providers/ai/schema.js';
 import { checkPapers, checkPayerAddress } from '../rules/paperChecks.js';
-import { buildPaFacts } from './pa.js';
+import { buildPaFacts, paperFacts } from './pa.js';
 import { config } from '../config.js';
 import type { Fields } from '../providers/ai/schema.js';
 import { z } from 'zod';
@@ -33,7 +39,15 @@ export const NEXT_STEP: Record<ClaimStatus, string> = {
   POLICY_CHECK: 'Find and check the policy',
   PA_PREPARING: 'Upload and confirm the papers',
   PA_READY: 'Check and send the PA request',
-  PA_SENT: "Wait for the insurer's reply",
+  PA_SENT: "Wait for the insurer's reply, then add it",
+  PA_APPROVED: 'Cashless approved: admit the patient',
+  PA_QUERY: "Answer the insurer's question",
+  PA_DENIED: 'Cashless denied: tell the patient, then close',
+  FINAL_PREPARING: 'Upload and confirm the final bill and discharge summary',
+  FINAL_READY: 'Check and send the final claim',
+  FINAL_SENT: 'Wait for the insurer to pay, then record the payment',
+  PAID_SHORT: 'Money is missing: ask the insurer, or write it off',
+  SETTLED: 'Nothing: claim is settled',
   CLOSED: 'Nothing: claim is closed',
 };
 
@@ -84,6 +98,8 @@ export async function getClaim(id: string) {
       policy: true,
       documents: { orderBy: { createdAt: 'asc' } },
       messages: { orderBy: { createdAt: 'desc' } },
+      replies: { orderBy: { createdAt: 'asc' } },
+      payments: { orderBy: { createdAt: 'asc' } },
       auditLogs: { orderBy: { createdAt: 'desc' } },
     },
   });
@@ -94,14 +110,27 @@ export async function getClaim(id: string) {
     ? checkPolicy(policyFacts(claim.policy), { patientName: claim.patient.name, expectedCost: claim.expectedCost, roomRentPerDay: claim.roomRentPerDay, nameConfirmed: claim.nameConfirmed })
     : [];
   const payer = await findPayer(claim.policy);
+  const paperChecksInput = paperFacts(claim);
   const paperChecks = [
-    ...checkPapers(
-      claim.documents.map((d) => ({ type: d.type, status: d.status, confirmed: d.confirmed as Fields | null, unclearFields: d.unclearFields, nameConfirmed: d.nameConfirmed })),
-      claim.patient.name,
-    ),
+    ...checkPapers(paperChecksInput, claim.patient.name),
     checkPayerAddress(payer, claim.policy?.tpa ?? claim.policy?.insurer ?? null),
   ];
   const paFacts = buildPaFacts(claim);
-  const { auditLogs, documents, ...rest } = claim;
-  return { ...rest, documents: documents.map(publicDocument), policy, payer, checks, paperChecks, paFacts, emailTestMode: config.EMAIL_MODE === 'fake', history: auditLogs, nextStep: NEXT_STEP[claim.status] };
+  // Checks on the AI's reading of the newest unconfirmed reply, to guide staff. The server checks again on confirm.
+  const pending = [...claim.replies].reverse().find((r) => r.status === 'NEEDS_CHECK' || r.status === 'FAILED');
+  const ai = (pending?.extracted as ReplyResult | null) ?? null;
+  const replyChecks = pending
+    ? checkReply(
+        { decision: ai?.decision ?? null, approvedAmount: ai?.approvedAmount ?? null, patientName: ai?.patientName ?? null, memberId: ai?.memberId ?? null, questions: ai?.questions ?? [], denialReason: ai?.denialReason ?? null, matchConfirmed: false },
+        { patientName: claim.patient.name, memberId: claim.policy?.memberId ?? null, expectedCost: claim.expectedCost },
+      )
+    : [];
+  // B3: once the final claim is started, the final checks and facts guide staff. The server checks again on draft and send.
+  const isFinal = claim.status.startsWith('FINAL_');
+  const finalChecks = isFinal
+    ? [...checkFinal(paperChecksInput, { patientName: claim.patient.name, approvedAmount: claim.approvedAmount }), checkPayerAddress(payer, claim.policy?.tpa ?? claim.policy?.insurer ?? null)]
+    : [];
+  const finalFacts = isFinal ? await buildFinalFacts(claim) : null;
+  const { auditLogs, documents, replies, ...rest } = claim;
+  return { ...rest, money: moneyFor(claim), finalChecks, finalFacts, replies: replies.map(publicReply), replyChecks, documents: documents.map(publicDocument), policy, payer, checks, paperChecks, paFacts, emailTestMode: config.EMAIL_MODE === 'fake', history: auditLogs, nextStep: NEXT_STEP[claim.status] };
 }

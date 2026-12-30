@@ -1,11 +1,28 @@
 import { Router } from 'express';
 import { getClaim } from '../services/claims.js';
+import { draftFollowUp, FollowUpSchema } from '../services/followups.js';
+import { draftFinal, startFinal } from '../services/final.js';
 import { draftPa, editMessage, EditMessageSchema, sendMessage, SendSchema } from '../services/pa.js';
 
 export const paRouter = Router();
 
 paRouter.post('/claims/:id/pa/draft', async (req, res) => {
   const message = await draftPa(req.params.id);
+  res.status(201).json({ message, claim: await getClaim(req.params.id) });
+});
+
+paRouter.post('/claims/:id/follow-up', async (req, res) => {
+  const message = await draftFollowUp(req.params.id, FollowUpSchema.parse(req.body));
+  res.status(201).json({ message, claim: await getClaim(req.params.id) });
+});
+
+paRouter.post('/claims/:id/final/start', async (req, res) => {
+  await startFinal(req.params.id);
+  res.json({ claim: await getClaim(req.params.id) });
+});
+
+paRouter.post('/claims/:id/final/draft', async (req, res) => {
+  const message = await draftFinal(req.params.id);
   res.status(201).json({ message, claim: await getClaim(req.params.id) });
 });
 

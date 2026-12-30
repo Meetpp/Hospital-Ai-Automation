@@ -30,7 +30,7 @@ export interface Health {
 
 export const getHealth = () => api<Health>('/health');
 
-export type ClaimStatus = 'POLICY_CHECK' | 'PA_PREPARING' | 'PA_READY' | 'PA_SENT' | 'CLOSED';
+export type ClaimStatus = 'POLICY_CHECK' | 'PA_PREPARING' | 'PA_READY' | 'PA_SENT' | 'PA_APPROVED' | 'PA_QUERY' | 'PA_DENIED' | 'FINAL_PREPARING' | 'FINAL_READY' | 'FINAL_SENT' | 'PAID_SHORT' | 'SETTLED' | 'CLOSED';
 
 export interface ClaimListItem {
   id: string;
@@ -88,6 +88,9 @@ export interface ClaimDetail {
   nameConfirmed: boolean;
   policyConfirmedAt: string | null;
   closeReason: string | null;
+  approvedAmount: number | null;
+  insurerRef: string | null;
+  claimedAmount: number | null;
   createdAt: string;
   patient: { id: string; name: string; age: number | null; mobile: string | null };
   policy: (PolicyData & { id: string }) | null;
@@ -96,6 +99,12 @@ export interface ClaimDetail {
   paperChecks: Check[];
   documents: DocumentItem[];
   messages: MessageItem[];
+  replies: ReplyItem[];
+  replyChecks: Check[];
+  finalChecks: Check[];
+  finalFacts: FinalFacts | null;
+  payments: PaymentItem[];
+  money: { summary: MoneySummary; checks: Check[] } | null;
   paFacts: PaFacts;
   emailTestMode: boolean;
   history: { id: string; actor: string; action: string; createdAt: string }[];
@@ -116,7 +125,7 @@ export const confirmPolicy = (id: string, namesConfirmed: boolean) =>
   api<ClaimRes>(`/claims/${id}/policy/confirm`, post({ namesConfirmed })).then((r) => r.claim);
 export const closeClaim = (id: string, reason: string) => api<ClaimRes>(`/claims/${id}/close`, post({ reason })).then((r) => r.claim);
 
-export type DocType = 'POLICY_CARD' | 'PHOTO_ID' | 'DOCTOR_NOTE' | 'TEST_REPORT' | 'OTHER';
+export type DocType = 'POLICY_CARD' | 'PHOTO_ID' | 'DOCTOR_NOTE' | 'TEST_REPORT' | 'FINAL_BILL' | 'DISCHARGE_SUMMARY' | 'OTHER';
 export type DocStatus = 'UPLOADED' | 'READING' | 'NEEDS_CHECK' | 'CONFIRMED' | 'FAILED';
 export interface DocumentItem {
   id: string;
@@ -139,21 +148,25 @@ export const uploadDocument = (claimId: string, file: File, type: DocType) => {
   return api<{ document: DocumentItem }>(`/claims/${claimId}/documents`, { method: 'POST', body }).then((r) => r.document);
 };
 
-export const FIELD_KEYS = ['patientName', 'age', 'insurer', 'tpa', 'memberId', 'validUntil', 'doctorName', 'illness', 'illnessSince', 'treatment', 'testName', 'testDate'] as const;
+export const FIELD_KEYS = ['patientName', 'age', 'insurer', 'tpa', 'memberId', 'validUntil', 'doctorName', 'illness', 'illnessSince', 'treatment', 'testName', 'testDate', 'admissionDate', 'dischargeDate', 'billNo', 'billTotal'] as const;
 export type FieldKey = (typeof FIELD_KEYS)[number];
-export type Fields = { [K in FieldKey]: K extends 'age' ? number | null : string | null };
+export const NUMBER_KEYS: FieldKey[] = ['age', 'billTotal'];
+export type Fields = { [K in FieldKey]: K extends 'age' | 'billTotal' ? number | null : string | null };
 
 export const confirmPaper = (docId: string, body: { type: DocType; fields: Fields; checkedFields: FieldKey[]; nameConfirmed: boolean }) =>
   api<{ document: DocumentItem }>(`/documents/${docId}/confirm`, { method: 'PATCH', body: JSON.stringify(body) }).then((r) => r.document);
 
+export type MessageKind = 'PA_REQUEST' | 'QUERY_ANSWER' | 'ENHANCEMENT' | 'FINAL_CLAIM';
 export interface MessageItem {
   id: string;
-  kind: 'PA_REQUEST';
+  kind: MessageKind;
   toAddress: string | null;
   subject: string;
   body: string;
   status: 'DRAFT' | 'OUT_OF_DATE' | 'SENT' | 'SUBMITTED';
   missing: string[];
+  requestedAmount: number | null;
+  replyId: string | null;
   sentAt: string | null;
   createdAt: string;
 }
@@ -182,3 +195,73 @@ export const editMessage = (id: string, subject: string, body: string) =>
   api<{ message: MessageItem }>(`/messages/${id}`, { method: 'PATCH', body: JSON.stringify({ subject, body }) }).then((r) => r.message);
 export const sendMessage = (id: string, idempotencyKey: string) =>
   api<{ claim: ClaimDetail }>(`/messages/${id}/send`, { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey } }).then((r) => r.claim);
+
+export type ReplyDecision = 'APPROVED' | 'QUERY' | 'DENIED';
+export interface ReplyFields {
+  decision: ReplyDecision;
+  approvedAmount: number | null;
+  referenceNo: string | null;
+  questions: string[];
+  denialReason: string | null;
+}
+export interface ReplyItem {
+  id: string;
+  source: 'UPLOAD' | 'PASTE';
+  mimeType: string | null;
+  text: string | null;
+  extracted: (ReplyFields & { patientName: string | null; memberId: string | null }) | null;
+  confirmed: ReplyFields | null;
+  decision: ReplyDecision | null;
+  status: DocStatus;
+  matchConfirmed: boolean;
+  readError: string | null;
+  fileUrl: string | null;
+  createdAt: string;
+}
+
+export const addReplyFile = (claimId: string, file: File) => {
+  const body = new FormData();
+  body.append('file', file);
+  return api<ClaimRes>(`/claims/${claimId}/replies`, { method: 'POST', body }).then((r) => r.claim);
+};
+export const addReplyText = (claimId: string, text: string) => api<ClaimRes>(`/claims/${claimId}/replies`, post({ text })).then((r) => r.claim);
+export const confirmReply = (replyId: string, body: ReplyFields & { matchConfirmed: boolean }) =>
+  api<ClaimRes>(`/replies/${replyId}/confirm`, { method: 'PATCH', body: JSON.stringify(body) }).then((r) => r.claim);
+
+export type FollowUpInput =
+  | { kind: 'QUERY_ANSWER'; answers: string[] }
+  | { kind: 'ENHANCEMENT'; newExpectedCost: number; extraDays: number | null; reason: string };
+export const draftFollowUp = (claimId: string, input: FollowUpInput) => api<ClaimRes>(`/claims/${claimId}/follow-up`, post(input)).then((r) => r.claim);
+
+export interface FinalFacts {
+  patientName: string;
+  memberId: string | null;
+  insurer: string | null;
+  tpa: string | null;
+  insurerRef: string | null;
+  approvedAmount: number | null;
+  admissionDate: string | null;
+  dischargeDate: string | null;
+  diagnosis: string | null;
+  procedure: string | null;
+  doctorName: string | null;
+  billNo: string | null;
+  billTotal: number | null;
+  attachedPapers: string[];
+}
+export const startFinal = (claimId: string) => api<ClaimRes>(`/claims/${claimId}/final/start`, { method: 'POST' }).then((r) => r.claim);
+export const draftFinal = (claimId: string) => api<ClaimRes>(`/claims/${claimId}/final/draft`, { method: 'POST' }).then((r) => r.claim);
+
+export type DeductionAction = 'PATIENT' | 'WRITE_OFF' | 'DISPUTE';
+export interface Deduction { reason: string; amount: number; action: DeductionAction }
+export interface PaymentItem { id: string; amount: number; paidOn: string; utr: string | null; deductions: Deduction[]; note: string | null; createdAt: string }
+export interface MoneySummary { claimed: number; paid: number; patientDue: number; writtenOff: number; disputed: number; missing: number }
+export interface PaymentInput { amount: number; paidOn: string; utr: string | null; deductions: Deduction[]; note: string | null }
+export const recordPayment = (claimId: string, input: PaymentInput) => api<ClaimRes>(`/claims/${claimId}/payments`, post(input)).then((r) => r.claim);
+export const writeOffRest = (claimId: string, reason: string) => api<ClaimRes>(`/claims/${claimId}/write-off`, post({ reason })).then((r) => r.claim);
+
+export interface MissingRow {
+  claimId: string; patientName: string; insurer: string | null; insurerRef: string | null;
+  reason: 'PAID_SHORT' | 'OVERDUE'; claimed: number; paid: number; disputed: number; missing: number; daysWaiting: number; finalSentAt: string | null;
+}
+export const getMissingMoney = () => api<{ rows: MissingRow[]; totalMissing: number; dueDays: number; waitingCount: number }>('/money/missing');

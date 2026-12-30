@@ -10,6 +10,8 @@ export const PAPER_LABEL: Record<DocumentType, string> = {
   PHOTO_ID: 'photo ID',
   DOCTOR_NOTE: "doctor's note",
   TEST_REPORT: 'test report',
+  FINAL_BILL: 'final bill',
+  DISCHARGE_SUMMARY: 'discharge summary',
   OTHER: 'other paper',
 };
 
@@ -19,12 +21,15 @@ export const REQUIRED_FIELDS: Record<DocumentType, FieldKey[]> = {
   PHOTO_ID: ['patientName'],
   DOCTOR_NOTE: ['patientName', 'doctorName', 'illness', 'illnessSince', 'treatment'],
   TEST_REPORT: ['patientName', 'testName', 'testDate'],
+  FINAL_BILL: ['patientName', 'dischargeDate', 'billTotal'],
+  DISCHARGE_SUMMARY: ['patientName', 'illness', 'admissionDate', 'dischargeDate'],
   OTHER: [],
 };
 
 export const FIELD_LABEL: Record<FieldKey, string> = {
   patientName: 'Patient name', age: 'Age', insurer: 'Insurer', tpa: 'TPA', memberId: 'Member ID', validUntil: 'Valid until',
   doctorName: 'Doctor', illness: 'Illness', illnessSince: 'Illness since', treatment: 'Treatment', testName: 'Test', testDate: 'Test date',
+  admissionDate: 'Admitted on', dischargeDate: 'Discharged on', billNo: 'Bill number', billTotal: 'Bill total',
 };
 
 export interface PaperFacts {

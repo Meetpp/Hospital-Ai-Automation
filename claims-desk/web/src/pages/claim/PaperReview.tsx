@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { confirmPaper, FIELD_KEYS, type DocType, type DocumentItem, type FieldKey, type Fields } from '../../api/client';
+import { confirmPaper, FIELD_KEYS, NUMBER_KEYS, type DocType, type DocumentItem, type FieldKey, type Fields } from '../../api/client';
 import { Icon } from '../../components/Icon';
 import { namesMatch } from '../../names';
 import { DOC_LABEL } from './PapersStep';
@@ -7,15 +7,18 @@ import { DOC_LABEL } from './PapersStep';
 export const FIELD_LABEL: Record<FieldKey, string> = {
   patientName: 'Patient name', age: 'Age', insurer: 'Insurer', tpa: 'TPA', memberId: 'Member ID', validUntil: 'Valid until',
   doctorName: 'Doctor', illness: 'Illness', illnessSince: 'Illness since', treatment: 'Treatment', testName: 'Test', testDate: 'Test date',
+  admissionDate: 'Admitted on', dischargeDate: 'Discharged on', billNo: 'Bill number', billTotal: 'Bill total (₹)',
 };
 const FIELDS_BY_TYPE: Record<DocType, FieldKey[]> = {
   POLICY_CARD: ['patientName', 'insurer', 'tpa', 'memberId', 'validUntil'],
   PHOTO_ID: ['patientName', 'age'],
   DOCTOR_NOTE: ['patientName', 'age', 'doctorName', 'illness', 'illnessSince', 'treatment'],
   TEST_REPORT: ['patientName', 'testName', 'testDate'],
+  FINAL_BILL: ['patientName', 'billNo', 'billTotal', 'admissionDate', 'dischargeDate'],
+  DISCHARGE_SUMMARY: ['patientName', 'age', 'doctorName', 'illness', 'treatment', 'admissionDate', 'dischargeDate'],
   OTHER: [...FIELD_KEYS],
 };
-const DATE_KEYS: FieldKey[] = ['validUntil', 'illnessSince', 'testDate'];
+const DATE_KEYS: FieldKey[] = ['validUntil', 'illnessSince', 'testDate', 'admissionDate', 'dischargeDate'];
 const empty = () => Object.fromEntries(FIELD_KEYS.map((k) => [k, null])) as Fields;
 
 type Props = { doc: DocumentItem; patientName: string; editable: boolean; onSaved: () => Promise<unknown> };
@@ -37,7 +40,7 @@ export function PaperReview({ doc, patientName, editable, onSaved }: Props) {
   const nameDiffers = !namesMatch(values.patientName, patientName);
 
   const set = (k: FieldKey, raw: string) =>
-    setValues((v) => ({ ...v, [k]: raw.trim() === '' ? null : k === 'age' ? Number(raw) : raw }));
+    setValues((v) => ({ ...v, [k]: raw.trim() === '' ? null : NUMBER_KEYS.includes(k) ? Number(raw) : raw }));
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -90,7 +93,7 @@ export function PaperReview({ doc, patientName, editable, onSaved }: Props) {
                   <input
                     value={values[k] ?? ''}
                     onChange={(e) => set(k, e.target.value)}
-                    type={k === 'age' ? 'number' : DATE_KEYS.includes(k) ? 'date' : 'text'}
+                    type={NUMBER_KEYS.includes(k) ? 'number' : DATE_KEYS.includes(k) ? 'date' : 'text'}
                     placeholder="Not on the paper"
                     disabled={!editable}
                     aria-invalid={isUnclear || undefined}

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from '../src/config.js';
 import { FakeAiProvider } from '../src/providers/ai/fakeAiProvider.js';
 import { GeminiAiProvider } from '../src/providers/ai/geminiAiProvider.js';
-import { FIELD_KEYS, ReadResultSchema, type FieldKey, type ReadResult } from '../src/providers/ai/schema.js';
+import { emptyFields, FIELD_KEYS, ReadResultSchema, type FieldKey, type ReadResult } from '../src/providers/ai/schema.js';
 import { detectFileType } from '../src/rules/fileType.js';
 
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../test/papers');
@@ -30,6 +30,7 @@ for (const name of readdirSync(dir).filter((n) => existsSync(path.join(dir, n, '
   const data = readFileSync(file);
   const mimeType = detectFileType(data) ?? 'application/octet-stream';
   const expected = JSON.parse(readFileSync(path.join(dir, name, 'expected.json'), 'utf8')) as { type: string; fields: Record<FieldKey, unknown> };
+  expected.fields = { ...emptyFields(), ...expected.fields }; // fields added later are not on older sample papers
 
   let result: ReadResult | null = null;
   for (let attempt = 1; attempt <= 2 && !result; attempt++) {

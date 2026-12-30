@@ -10,9 +10,14 @@ export const DOC_LABEL: Record<DocType, string> = {
   PHOTO_ID: 'Photo ID',
   DOCTOR_NOTE: "Doctor's note",
   TEST_REPORT: 'Test report',
+  FINAL_BILL: 'Final bill',
+  DISCHARGE_SUMMARY: 'Discharge summary',
   OTHER: 'Other paper',
 };
-const NEEDED: DocType[] = ['POLICY_CARD', 'PHOTO_ID', 'DOCTOR_NOTE', 'TEST_REPORT'];
+const MODES = {
+  pa: { needed: ['POLICY_CARD', 'PHOTO_ID', 'DOCTOR_NOTE', 'TEST_REPORT'] as DocType[], types: ['POLICY_CARD', 'PHOTO_ID', 'DOCTOR_NOTE', 'TEST_REPORT', 'OTHER'] as DocType[] },
+  final: { needed: ['FINAL_BILL', 'DISCHARGE_SUMMARY'] as DocType[], types: ['FINAL_BILL', 'DISCHARGE_SUMMARY'] as DocType[] },
+};
 const STATUS: Record<DocStatus, { label: string; cls: string }> = {
   UPLOADED: { label: 'Uploaded', cls: 'badge-policy_check' },
   READING: { label: 'AI is reading', cls: 'badge-pa_preparing' },
@@ -23,16 +28,21 @@ const STATUS: Record<DocStatus, { label: string; cls: string }> = {
 const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
 const MAX = 10 * 1024 * 1024;
 
-export function PapersStep({ claim, onReload }: { claim: ClaimDetail; onReload: () => Promise<unknown> }) {
-  const [type, setType] = useState<DocType>(() => NEEDED.find((t) => !claim.documents.some((d) => d.type === t)) ?? 'OTHER');
+type Props = { claim: ClaimDetail; onReload: () => Promise<unknown>; mode?: 'pa' | 'final' };
+
+/** Upload papers and check what the AI read. "pa" mode: the papers for the PA request. "final" mode: the final bill and discharge summary. */
+export function PapersStep({ claim, onReload, mode = 'pa' }: Props) {
+  const { needed: NEEDED, types } = MODES[mode];
+  const docs = claim.documents.filter((d) => types.includes(d.type) || (mode === 'pa' && !MODES.final.types.includes(d.type)));
+  const [type, setType] = useState<DocType>(() => NEEDED.find((t) => !claim.documents.some((d) => d.type === t)) ?? types[types.length - 1]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const firstToCheck = claim.documents.find((d) => d.status !== 'CONFIRMED')?.id ?? null;
+  const firstToCheck = docs.find((d) => d.status !== 'CONFIRMED')?.id ?? null;
   const [openId, setOpenId] = useState<string | null>(firstToCheck);
 
-  const canUpload = claim.status === 'PA_PREPARING' || claim.status === 'PA_READY';
+  const canUpload = mode === 'final' ? ['FINAL_PREPARING', 'FINAL_READY'].includes(claim.status) : ['PA_PREPARING', 'PA_READY', 'PA_QUERY', 'PA_APPROVED'].includes(claim.status);
   const have = (t: DocType) => claim.documents.some((d) => d.type === t);
   const done = (t: DocType) => claim.documents.some((d) => d.type === t && d.status === 'CONFIRMED');
 
@@ -66,7 +76,7 @@ export function PapersStep({ claim, onReload }: { claim: ClaimDetail; onReload: 
   return (
     <>
       <div className="panel-head">
-        <h2>Papers</h2>
+        {mode === 'pa' ? <h2>Papers</h2> : <h3>Final papers</h3>}
         <span className="sub">{NEEDED.filter(done).length} of {NEEDED.length} needed papers confirmed</span>
       </div>
 
@@ -80,13 +90,13 @@ export function PapersStep({ claim, onReload }: { claim: ClaimDetail; onReload: 
       </ul>
 
       {!canUpload ? (
-        <p className="alert alert-muted">{claim.status === 'POLICY_CHECK' ? 'Confirm the policy first. Then you can upload papers here.' : 'Papers cannot be added to this claim any more.'}</p>
+        mode === 'final' ? null : <p className="alert alert-muted">{claim.status === 'POLICY_CHECK' ? 'Confirm the policy first. Then you can upload papers here.' : 'Papers cannot be added to this claim any more.'}</p>
       ) : (
         <div className="uploader">
           <label className="type-pick">
             This paper is a
             <select value={type} onChange={(e) => setType(e.target.value as DocType)}>
-              {(Object.keys(DOC_LABEL) as DocType[]).map((t) => <option key={t} value={t}>{DOC_LABEL[t]}</option>)}
+              {types.map((t) => <option key={t} value={t}>{DOC_LABEL[t]}</option>)}
             </select>
           </label>
           <div
@@ -107,11 +117,11 @@ export function PapersStep({ claim, onReload }: { claim: ClaimDetail; onReload: 
       )}
       {error && <p className="alert alert-block" role="alert">{error}</p>}
 
-      {claim.documents.length === 0 ? (
+      {docs.length === 0 ? (
         canUpload && <p className="state">No papers yet.</p>
       ) : (
         <ul className="papers">
-          {claim.documents.map((d) => {
+          {docs.map((d) => {
             const open = openId === d.id;
             const action = open ? 'Close' : d.status === 'CONFIRMED' ? 'View' : d.status === 'NEEDS_CHECK' ? 'Check details' : 'Type details';
             return (
@@ -146,7 +156,7 @@ export function PapersStep({ claim, onReload }: { claim: ClaimDetail; onReload: 
           })}
         </ul>
       )}
-      {claim.documents.length > 0 && <CheckList checks={claim.paperChecks} title="Before the PA request" />}
+      {mode === 'pa' && docs.length > 0 && <CheckList checks={claim.paperChecks} title="Before the PA request" />}
     </>
   );
 }

@@ -12,6 +12,16 @@ const TITLE: Record<string, string> = {
   UNCLEAR_FIELDS: 'Unclear details',
   NAME_ON_PAPERS: 'Name on papers',
   PAYER_ADDRESS: 'PA address',
+  REPLY_MATCH: 'Right patient',
+  REPLY_DECISION: 'Decision',
+  ANSWERS: 'Answers',
+  NEW_AMOUNT: 'New amount',
+  FINAL_PAPERS: 'Final papers',
+  STAY_DATES: 'Stay dates',
+  BILL_TOTAL: 'Bill total',
+  MONEY_MISSING: 'Missing money',
+  MONEY_OVER: 'Amounts',
+  PATIENT_DUE: 'Patient to pay',
 };
 
 export function CheckList({ checks, title = 'Checks' }: { checks: Check[]; title?: string }) {

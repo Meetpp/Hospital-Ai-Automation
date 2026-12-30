@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 
-// Build plan Step 8: Neha's claim goes from new to PA_SENT, clicking through the real screens.
+// Build plan Step 8 + B1: Neha's claim goes from new to PA_SENT, then the insurer approves, clicking through the real screens.
 const PAPERS = path.join(__dirname, '../server/test/papers');
 const papers = [
   { type: 'Policy card', file: '01-policy-card/paper.png' },
@@ -10,7 +10,7 @@ const papers = [
   { type: 'Test report', file: '04-test-report-photo/paper.png' },
 ];
 
-test("Neha's claim goes from new claim to PA sent", async ({ page }) => {
+test("Neha's claim goes from new claim to insurer approval", async ({ page }) => {
   await page.goto('/');
   await expect(page.getByText('Test version: do not enter real patient details')).toBeVisible();
 
@@ -56,17 +56,35 @@ test("Neha's claim goes from new claim to PA sent", async ({ page }) => {
   await expect(page.getByLabel('Email')).toHaveValue(/Insurance Desk/);
   await page.getByRole('button', { name: 'Approve and send' }).click();
 
-  // 5. Sent, in test mode
+  // 5. Sent, in test mode. The page moves on to the insurer's reply.
   await expect(page.locator('.patient-meta .badge')).toHaveText('PA sent');
+  await expect(page.getByRole('heading', { name: 'Insurer reply' })).toBeVisible();
+  await page.getByRole('button', { name: /PA request/ }).click();
   await expect(page.getByText('Test only: no email was sent.')).toBeVisible();
   await expect(page.getByText('Sent to preauth@sampletpa.example')).toBeVisible();
+
+  // 5b. The insurer approves: staff paste the email, check what the AI read, then confirm
+  await page.getByRole('button', { name: /Insurer reply/ }).click();
+  await page.getByRole('radio', { name: 'Paste email' }).click();
+  await page.getByLabel("The insurer's email").fill('Dear Hospital, cashless approved for Rs 80,000 for Neha Kapoor. Ref PA-SAMPLE-1001.');
+  await page.getByRole('button', { name: 'Read the reply' }).click();
+  await expect(page.getByRole('radio', { name: 'Approved' })).toHaveAttribute('aria-checked', 'true');
+  await expect(page.getByLabel('Approved amount (₹)')).toHaveValue('80000');
+  await expect(page.getByText(/less than the expected cost/)).toBeVisible();
+  await expect(page.locator('.patient-meta .badge')).toHaveText('PA sent'); // nothing changes until staff confirm
+  await page.getByRole('button', { name: 'Confirm reply' }).click();
+  await expect(page.locator('.patient-meta .badge')).toHaveText('Approved');
+  await expect(page.locator('.outcome-amount')).toHaveText('₹80,000');
+  await expect(page.getByText('Cashless is approved. Admit the patient.')).toBeVisible();
 
   // 6. History shows every step, by Test staff
   await page.getByRole('button', { name: /History/ }).click();
   await expect(page.getByText('Created the claim')).toBeVisible();
   await expect(page.getByText(/Approved and sent the PA email to preauth@sampletpa\.example/)).toBeVisible();
 
-  // 7. The list shows the claim as sent
+  await expect(page.getByText("Confirmed the insurer's reply: approved ₹80,000 (ref PA-SAMPLE-1001)")).toBeVisible();
+
+  // 7. The list shows the claim as approved
   await page.getByRole('link', { name: 'All claims' }).click();
-  await expect(page.locator('tbody tr').first()).toContainText('PA sent');
+  await expect(page.locator('tbody tr').first()).toContainText('Approved');
 });

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { GeminiAiProvider } from '../src/providers/ai/geminiAiProvider';
-import { ReadResultSchema, PaEmailSchema } from '../src/providers/ai/schema';
+import { ReadResultSchema, PaEmailSchema, emptyFields } from '../src/providers/ai/schema';
 
 // No network here: Google is replaced by a fake fetch. The live check is "npm run accuracy".
 afterEach(() => vi.unstubAllGlobals());
@@ -21,7 +21,8 @@ describe('Step 7: Gemini provider (offline)', () => {
     const fetchMock = vi.fn(async () => answer(good));
     vi.stubGlobal('fetch', fetchMock);
     const out = await new GeminiAiProvider('test-key-123', 'gemini-2.5-flash').readDocument({ data: paper, mimeType: 'image/png', fileName: 'neha-secret-name.png', typeHint: 'POLICY_CARD' });
-    expect(ReadResultSchema.parse(out)).toEqual(good);
+    // Fields the AI left out come back as null (not on the paper).
+    expect(ReadResultSchema.parse(out)).toEqual({ ...good, fields: { ...emptyFields(), ...good.fields } });
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');

@@ -27,6 +27,15 @@ Safety rules built in:
 
 Part B (insurer replies, higher amounts, final claim, payments, login) is not built yet. See [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md) and the checklist in [docs/PROGRESS.md](docs/PROGRESS.md).
 
+## What it does (Part B, so far)
+
+After the PA request is sent:
+
+1. **Insurer reply:** upload the insurer's letter or paste their email. The AI reads it as approved, a question or denied. Staff check it; only then does the claim change.
+2. **Follow-ups:** answer the insurer's question (one answer per question, plus any new papers), or ask for a higher amount after approval. The AI writes the email; staff check and send.
+3. **Final claim:** when the patient goes home, upload the final bill and discharge summary, check what the AI read, and send the final claim.
+4. **Payment:** record each payment and its deductions. Fixed sums show missing money; the **Missing money** page lists claims paid short or unpaid after 30 days.
+
 ## Start the app
 
 Needs **Node 22+** and **Docker**.

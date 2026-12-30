@@ -1,12 +1,9 @@
 import type { Document, DocumentType } from '@prisma/client';
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
-import path from 'node:path';
 import { z } from 'zod';
 import { prisma } from '../db.js';
-import { STORAGE_DIR } from '../config.js';
 import { AppError } from '../errors.js';
-import { ALLOWED, detectFileType } from '../rules/fileType.js';
+import { detectFileType } from '../rules/fileType.js';
+import { readStored, removeStored, saveFile } from './storage.js';
 import { DOC_TYPES } from '../providers/ai/schema.js';
 import { logAction } from './audit.js';
 import { moveClaim } from './claimStatus.js';
@@ -21,6 +18,8 @@ export const DOC_LABEL: Record<DocumentType, string> = {
   PHOTO_ID: 'photo ID',
   DOCTOR_NOTE: "doctor's note",
   TEST_REPORT: 'test report',
+  FINAL_BILL: 'final bill',
+  DISCHARGE_SUMMARY: 'discharge summary',
   OTHER: 'paper',
 };
 
@@ -30,16 +29,17 @@ export function publicDocument(d: Document) {
   return { ...rest, fileUrl: `/api/documents/${d.id}/file` };
 }
 
-/** Only the file name we created is stored, so a path can never point outside storage. */
-const fullPath = (fileName: string) => {
-  const p = path.join(STORAGE_DIR, path.basename(fileName));
-  return p;
-};
 
 /** A paper changed after the PA was ready: go back to preparing and mark the old draft out of date. */
+/** Papers can be added before the PA request, and later to answer a question or support a request for more. */
+const PAPERS_OPEN: Claim['status'][] = ['PA_PREPARING', 'PA_READY', 'PA_QUERY', 'PA_APPROVED', 'FINAL_PREPARING', 'FINAL_READY'];
+
 async function paperChanged(claim: Pick<Claim, 'id' | 'status'>, tx: Prisma.TransactionClient) {
-  if (claim.status !== 'PA_READY') return;
-  await moveClaim(claim, 'PA_PREPARING', tx);
+  if (!['PA_READY', 'PA_QUERY', 'PA_APPROVED', 'FINAL_PREPARING', 'FINAL_READY'].includes(claim.status)) return;
+  // With a draft ready, a changed paper means the claim must be checked again.
+  if (claim.status === 'PA_READY') await moveClaim(claim, 'PA_PREPARING', tx);
+  if (claim.status === 'FINAL_READY') await moveClaim(claim, 'FINAL_PREPARING', tx);
+  // A draft email lists the attached papers, so any draft is now out of date.
   await tx.message.updateMany({ where: { claimId: claim.id, status: 'DRAFT' }, data: { status: 'OUT_OF_DATE' } });
   await logAction(claim.id, 'A paper changed after the PA was ready: the draft is out of date', tx);
 }
@@ -88,13 +88,11 @@ export async function uploadDocument(claimId: string, file: Express.Multer.File 
 
   const claim = await prisma.claim.findUnique({ where: { id: claimId } });
   if (!claim) throw new AppError(404, 'NOT_FOUND', 'This claim does not exist.');
-  if (claim.status !== 'PA_PREPARING' && claim.status !== 'PA_READY') {
+  if (!PAPERS_OPEN.includes(claim.status)) {
     throw new AppError(409, 'WRONG_STEP', claim.status === 'POLICY_CHECK' ? 'Confirm the policy before uploading papers.' : 'Papers cannot be added to this claim any more.');
   }
 
-  await mkdir(STORAGE_DIR, { recursive: true, mode: 0o700 });
-  const fileName = `${randomUUID()}${ALLOWED[mime]}`;
-  await writeFile(fullPath(fileName), file.buffer, { mode: 0o600, flag: 'wx' });
+  const fileName = await saveFile(file.buffer, mime);
 
   let doc: Document;
   try {
@@ -105,7 +103,7 @@ export async function uploadDocument(claimId: string, file: Express.Multer.File 
       return created;
     });
   } catch (err) {
-    await unlink(fullPath(fileName)).catch(() => {});
+    await removeStored(fileName);
     throw err;
   }
   return publicDocument(await readPaper(doc, file.buffer, file.originalname, type !== undefined));
@@ -125,7 +123,7 @@ export async function confirmPaper(id: string, input: z.infer<typeof ConfirmPape
   const doc = await prisma.document.findUnique({ where: { id }, include: { claim: true } });
   if (!doc) throw new AppError(404, 'NOT_FOUND', 'This paper does not exist.');
   if (doc.status === 'READING') throw new AppError(409, 'STILL_READING', 'The AI is still reading this paper. Wait a moment.');
-  if (doc.claim.status !== 'PA_PREPARING' && doc.claim.status !== 'PA_READY') throw new AppError(409, 'WRONG_STEP', 'Papers on this claim cannot be changed any more.');
+  if (!PAPERS_OPEN.includes(doc.claim.status)) throw new AppError(409, 'WRONG_STEP', 'Papers on this claim cannot be changed any more.');
 
   const confirmed: Fields = { ...emptyFields(), ...input.fields };
   const extracted = (doc.extracted as { fields?: Fields } | null)?.fields ?? null;
@@ -153,7 +151,7 @@ export async function readDocumentFile(id: string) {
   const doc = await prisma.document.findUnique({ where: { id } });
   if (!doc) throw new AppError(404, 'NOT_FOUND', 'This paper does not exist.');
   try {
-    return { doc, data: await readFile(fullPath(doc.filePath)) };
+    return { doc, data: await readStored(doc.filePath) };
   } catch {
     throw new AppError(404, 'FILE_MISSING', 'The file for this paper is missing from storage.');
   }

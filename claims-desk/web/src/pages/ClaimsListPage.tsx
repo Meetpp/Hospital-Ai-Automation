@@ -7,7 +7,12 @@ import { dateText } from '../format';
 const STATS: { label: string; statuses: ClaimStatus[] }[] = [
   { label: 'Policy check', statuses: ['POLICY_CHECK'] },
   { label: 'Preparing PA', statuses: ['PA_PREPARING', 'PA_READY'] },
-  { label: 'PA sent', statuses: ['PA_SENT'] },
+  { label: 'Waiting for insurer', statuses: ['PA_SENT'] },
+  { label: 'Needs action', statuses: ['PA_QUERY', 'PA_DENIED'] },
+  { label: 'Approved', statuses: ['PA_APPROVED'] },
+  { label: 'Final claim', statuses: ['FINAL_PREPARING', 'FINAL_READY', 'FINAL_SENT'] },
+  { label: 'Paid short', statuses: ['PAID_SHORT'] },
+  { label: 'Settled', statuses: ['SETTLED'] },
   { label: 'Closed', statuses: ['CLOSED'] },
 ];
 
@@ -26,7 +31,10 @@ export function ClaimsListPage() {
           <h1>Claims</h1>
           <p className="sub">Every patient's cashless request, and what to do next.</p>
         </div>
-        <a className="btn btn-primary" href="#/claims/new"><Icon name="plus" /> New claim</a>
+        <div className="head-actions">
+          <a className="btn" href="#/money">Missing money</a>
+          <a className="btn btn-primary" href="#/claims/new"><Icon name="plus" /> New claim</a>
+        </div>
       </div>
 
       {claims && claims.length > 0 && (

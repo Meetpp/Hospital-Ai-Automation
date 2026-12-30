@@ -1,12 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
-import { config as loadEnv } from 'dotenv';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 // The journey test runs its own server (port 4010) and screens (port 5190) on the separate
 // claims_test database, in fake mode, so it never touches the dev app or its data.
-loadEnv({ path: path.join(__dirname, '.env'), quiet: true });
+process.loadEnvFile(path.join(__dirname, '.env')); // Node's own .env reader
 const API_PORT = '4010';
 const WEB_PORT = '5190';
 const serverEnv = {

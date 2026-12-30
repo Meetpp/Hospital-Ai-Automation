@@ -3,6 +3,8 @@ import { prisma } from '../src/db';
 /** Empty the claim tables between tests. Payers are kept. */
 export async function resetClaims() {
   await prisma.auditLog.deleteMany();
+  await prisma.payment.deleteMany();
+  await prisma.insurerReply.deleteMany();
   await prisma.message.deleteMany();
   await prisma.document.deleteMany();
   await prisma.claim.deleteMany();
@@ -37,5 +39,36 @@ export async function claimReadyForPa(app: Express) {
     const doc = (await request(app).post(`/api/claims/${id}/documents`).field('type', type).attach('file', FILES.jpg, 'p.jpg')).body.document;
     await request(app).patch(`/api/documents/${doc.id}/confirm`).send({ fields: doc.extracted.fields });
   }
+  return id;
+}
+
+/** Neha's claim with the PA request sent (status PA_SENT), waiting for the insurer's reply. */
+export async function claimSent(app: Express) {
+  const id = await claimReadyForPa(app);
+  const msg = (await request(app).post(`/api/claims/${id}/pa/draft`)).body.message;
+  await request(app).post(`/api/messages/${msg.id}/send`).set('Idempotency-Key', `key-${id}`);
+  return id;
+}
+
+/** Neha's claim after the insurer's reply was confirmed: PA_QUERY (two questions), PA_APPROVED (₹80,000) or PA_DENIED. */
+export async function claimWithReply(app: Express, decision: 'QUERY' | 'APPROVED' | 'DENIED') {
+  const id = await claimSent(app);
+  const text = { QUERY: 'We have a query: please answer the questions.', APPROVED: 'Cashless approved for Rs 80,000.', DENIED: 'The request is denied.' }[decision];
+  const reply = (await request(app).post(`/api/claims/${id}/replies`).send({ text })).body.reply;
+  const { questions, denialReason } = reply.extracted;
+  await request(app).patch(`/api/replies/${reply.id}/confirm`).send({ decision, approvedAmount: decision === 'APPROVED' ? 80000 : null, referenceNo: 'PA-SAMPLE-1001', questions, denialReason });
+  return id;
+}
+
+/** Neha's claim with the final claim sent (FINAL_SENT), claiming ₹92,500 (the fake final bill). */
+export async function claimFinalSent(app: Express) {
+  const id = await claimWithReply(app, 'APPROVED');
+  await request(app).post(`/api/claims/${id}/final/start`);
+  for (const type of ['FINAL_BILL', 'DISCHARGE_SUMMARY']) {
+    const doc = (await request(app).post(`/api/claims/${id}/documents`).field('type', type).attach('file', FILES.jpg, 'final.jpg')).body.document;
+    await request(app).patch(`/api/documents/${doc.id}/confirm`).send({ fields: doc.extracted.fields });
+  }
+  const msg = (await request(app).post(`/api/claims/${id}/final/draft`)).body.message;
+  await request(app).post(`/api/messages/${msg.id}/send`).set('Idempotency-Key', `final-${id}`);
   return id;
 }

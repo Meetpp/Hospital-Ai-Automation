@@ -34,9 +34,10 @@ export function PaStep({ claim, onChange }: Props) {
   const [error, setError] = useState<string | null>(null);
   const allChecks = [...claim.checks, ...claim.paperChecks];
   const blocked = allChecks.some((c) => c.level === 'BLOCK');
-  const draft = claim.messages.find((m) => m.status === 'DRAFT');
-  const sent = claim.messages.find((m) => m.status === 'SENT' || m.status === 'SUBMITTED');
-  const outOfDate = !draft && !sent && claim.messages.some((m) => m.status === 'OUT_OF_DATE');
+  const pa = claim.messages.filter((m) => m.kind === 'PA_REQUEST');
+  const draft = pa.find((m) => m.status === 'DRAFT');
+  const sent = pa.find((m) => m.status === 'SENT' || m.status === 'SUBMITTED');
+  const outOfDate = !draft && !sent && pa.some((m) => m.status === 'OUT_OF_DATE');
 
   async function write() {
     setBusy(true);
@@ -88,7 +89,7 @@ export function PaStep({ claim, onChange }: Props) {
   );
 }
 
-function DraftEditor({ claim, msg, onChange }: Props & { msg: MessageItem }) {
+export function DraftEditor({ claim, msg, onChange, paperLinks = true }: Props & { msg: MessageItem; paperLinks?: boolean }) {
   const [subject, setSubject] = useState(msg.subject);
   const [body, setBody] = useState(msg.body);
   const [saved, setSaved] = useState({ subject: msg.subject, body: msg.body });
@@ -143,12 +144,12 @@ function DraftEditor({ claim, msg, onChange }: Props & { msg: MessageItem }) {
       <label>To<input value={msg.toAddress ?? ''} disabled /></label>
       <label>Subject<input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} /></label>
       <label>Email<textarea value={body} onChange={(e) => setBody(e.target.value)} rows={16} maxLength={5000} /></label>
-      <div className="attached">
+      {paperLinks && <div className="attached">
         <span className="sub">Attached papers:</span>
         {claim.documents.filter((d) => d.status === 'CONFIRMED').map((d) => (
           <a key={d.id} className="chip" href={d.fileUrl} target="_blank" rel="noreferrer"><Icon name="file" size={14} /> {DOC_LABEL[d.type]}</a>
         ))}
-      </div>
+      </div>}
       {error && <p className="alert alert-block" role="alert">{error}</p>}
       {byWebsite ? (
         <>
@@ -178,7 +179,7 @@ function SentView({ claim, msg }: { claim: ClaimDetail; msg: MessageItem }) {
         <span className="pill pill-ok"><Icon name="check" size={14} /> {website ? 'Submitted' : 'Sent'} {msg.sentAt ? dateTime(msg.sentAt) : ''}</span>
       </div>
       {claim.emailTestMode && !website && <p className="alert alert-warn"><b>Test only: no email was sent.</b> The email is saved here.</p>}
-      <p className="sub">{website ? `Submitted on ${msg.toAddress}` : `Sent to ${msg.toAddress}`}. Next: wait for the insurer's reply.</p>
+      <p className="sub">{website ? `Submitted on ${msg.toAddress}` : `Sent to ${msg.toAddress}`}.{claim.status === 'PA_SENT' ? " Next: wait for the insurer's reply." : ''}</p>
       <div className="sent-mail">
         <div className="sent-subject">{msg.subject}</div>
         <pre>{msg.body}</pre>

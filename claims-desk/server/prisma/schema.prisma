@@ -15,7 +15,26 @@ enum ClaimStatus {
   PA_PREPARING
   PA_READY
   PA_SENT
+  PA_APPROVED
+  PA_QUERY
+  PA_DENIED
+  FINAL_PREPARING // B3: patient going home, final papers being checked
+  FINAL_READY // B3: final claim email drafted
+  FINAL_SENT // B3: final claim sent, waiting for payment
+  PAID_SHORT // B4: paid, but money is still missing
+  SETTLED // B4: every rupee claimed is paid or explained
   CLOSED
+}
+
+enum ReplyDecision {
+  APPROVED
+  QUERY
+  DENIED
+}
+
+enum ReplySource {
+  UPLOAD
+  PASTE
 }
 
 enum PayerType {
@@ -33,6 +52,8 @@ enum DocumentType {
   PHOTO_ID
   DOCTOR_NOTE
   TEST_REPORT
+  FINAL_BILL // B3
+  DISCHARGE_SUMMARY // B3
   OTHER
 }
 
@@ -46,6 +67,9 @@ enum DocumentStatus {
 
 enum MessageKind {
   PA_REQUEST
+  QUERY_ANSWER // answer to an insurer's question (B2)
+  ENHANCEMENT // ask for a higher approved amount (B2)
+  FINAL_CLAIM // the final claim after discharge (B3)
 }
 
 enum MessageStatus {
@@ -70,10 +94,10 @@ model Patient {
 }
 
 model Claim {
-  id                String      @id @default(uuid())
+  id                String         @id @default(uuid())
   patientId         String
-  patient           Patient     @relation(fields: [patientId], references: [id])
-  status            ClaimStatus @default(POLICY_CHECK)
+  patient           Patient        @relation(fields: [patientId], references: [id])
+  status            ClaimStatus    @default(POLICY_CHECK)
   treatment         String?
   doctorName        String?
   roomType          String?
@@ -81,14 +105,19 @@ model Claim {
   expectedDays      Int?
   expectedCost      Int?
   policyId          String?
-  policy            Policy?     @relation(fields: [policyId], references: [id])
-  nameConfirmed     Boolean     @default(false) // staff confirmed the policy holder is this patient
+  policy            Policy?        @relation(fields: [policyId], references: [id])
+  nameConfirmed     Boolean        @default(false) // staff confirmed the policy holder is this patient
   policyConfirmedAt DateTime?
   closeReason       String?
-  createdAt         DateTime    @default(now())
+  approvedAmount    Int? // from the insurer's confirmed reply, whole rupees
+  insurerRef        String?
+  claimedAmount     Int? // B3: the final bill total sent in the final claim, whole rupees
+  createdAt         DateTime       @default(now())
   documents         Document[]
   messages          Message[]
   auditLogs         AuditLog[]
+  replies           InsurerReply[]
+  payments          Payment[]
 
   @@index([status])
 }
@@ -135,18 +164,21 @@ model Document {
 }
 
 model Message {
-  id             String        @id @default(uuid())
-  claimId        String
-  claim          Claim         @relation(fields: [claimId], references: [id])
-  kind           MessageKind
-  toAddress      String?
-  subject        String
-  body           String
-  status         MessageStatus @default(DRAFT)
-  missing        String[]      @default([]) // important facts the AI said were missing
-  idempotencyKey String?       @unique
-  sentAt         DateTime?
-  createdAt      DateTime      @default(now())
+  id              String        @id @default(uuid())
+  claimId         String
+  claim           Claim         @relation(fields: [claimId], references: [id])
+  kind            MessageKind
+  toAddress       String?
+  subject         String
+  body            String
+  status          MessageStatus @default(DRAFT)
+  missing         String[]      @default([]) // important facts the AI said were missing
+  requestedAmount Int? // ENHANCEMENT: the new total asked for, whole rupees
+  replyId         String? // QUERY_ANSWER: the insurer reply being answered
+  reply           InsurerReply? @relation(fields: [replyId], references: [id])
+  idempotencyKey  String?       @unique
+  sentAt          DateTime?
+  createdAt       DateTime      @default(now())
 
   @@index([claimId])
 }
@@ -159,5 +191,42 @@ model AuditLog {
   action    String
   createdAt DateTime @default(now())
 
+  @@index([claimId])
+}
+
+/// A reply from the insurer or TPA: uploaded as a file or pasted as text.
+model InsurerReply {
+  id             String         @id @default(uuid())
+  claimId        String
+  claim          Claim          @relation(fields: [claimId], references: [id])
+  source         ReplySource
+  filePath       String?
+  mimeType       String?
+  text           String?
+  extracted      Json? // what the AI read
+  confirmed      Json? // what staff confirmed
+  decision       ReplyDecision?
+  status         DocumentStatus @default(UPLOADED)
+  matchConfirmed Boolean        @default(false) // staff confirmed the reply is about this patient
+  readError      String?
+  createdAt      DateTime       @default(now())
+  answers        Message[]
+
+  @@index([claimId])
+}
+
+/// B4: money received from the insurer for a claim, with the deductions on their settlement letter.
+model Payment {
+  id         String   @id @default(uuid())
+  claimId    String
+  claim      Claim    @relation(fields: [claimId], references: [id])
+  amount     Int // whole rupees received; 0 for a write-off only
+  paidOn     DateTime @db.Date
+  utr        String? // bank transfer reference
+  deductions Json     @default("[]") // [{ reason, amount, action: PATIENT | WRITE_OFF | DISPUTE }]
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@unique([claimId, utr])
   @@index([claimId])
 }
