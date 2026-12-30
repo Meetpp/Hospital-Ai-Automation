@@ -20,6 +20,7 @@ const int = z.number().int().min(0).nullable().optional();
 export const SavePolicySchema = z.discriminatedUnion('source', [
   // From a search: the server looks the policy up again, so the browser cannot change its details.
   z.object({ source: z.literal('FAKE'), memberId: z.string().trim().min(1) }),
+  z.object({ source: z.literal('EKA'), memberId: z.string().trim().min(1) }),
   // Typed in by staff when no policy was found.
   z.object({
     source: z.literal('MANUAL'),
@@ -45,6 +46,7 @@ export function policyFacts(p: Policy) {
     validUntil: toIsoDate(p.validUntil),
     coverLeft: p.coverLeft,
     roomRentLimit: p.roomRentLimit,
+    inForce: p.inForce,
   };
 }
 
@@ -77,14 +79,15 @@ export async function savePolicy(claimId: string, input: z.infer<typeof SavePoli
   needPolicyStep(claim.status);
 
   let data;
-  if (input.source === 'FAKE') {
-    const [found] = await getPolicyProvider().search({ type: 'MEMBER_ID', value: input.memberId });
+  if (input.source !== 'MANUAL') {
+    // Look it up again by member ID from the live source, so the browser cannot change any detail.
+    const found = (await getPolicyProvider().search({ type: 'MEMBER_ID', value: input.memberId }))
+      .find((p) => p.source === input.source && p.memberId?.toUpperCase() === input.memberId.toUpperCase());
     if (!found) throw new AppError(404, 'POLICY_NOT_FOUND', 'That policy was not found. Search again.');
-    const { source: _s, ...rest } = found;
-    data = { ...rest, source: 'FAKE' as const };
+    data = found;
   } else {
     const { source: _s, ...rest } = input;
-    data = { ...rest, tpa: rest.tpa ?? null, memberId: rest.memberId ?? null, coverLeft: rest.coverLeft ?? null, roomRentLimit: rest.roomRentLimit ?? null, coPayPercent: rest.coPayPercent ?? null, validFrom: rest.validFrom ?? null, validUntil: rest.validUntil ?? null, source: 'MANUAL' as const };
+    data = { ...rest, tpa: rest.tpa ?? null, memberId: rest.memberId ?? null, coverLeft: rest.coverLeft ?? null, roomRentLimit: rest.roomRentLimit ?? null, coPayPercent: rest.coPayPercent ?? null, validFrom: rest.validFrom ?? null, validUntil: rest.validUntil ?? null, inForce: null, productName: null, payerId: null, externalId: null, source: 'MANUAL' as const };
   }
 
   await prisma.$transaction(async (tx) => {
@@ -93,7 +96,7 @@ export async function savePolicy(claimId: string, input: z.infer<typeof SavePoli
     });
     // A new policy means any earlier "same person" confirmation no longer applies.
     await tx.claim.update({ where: { id: claimId }, data: { policyId: policy.id, nameConfirmed: false } });
-    await logAction(claimId, `Chose policy ${data.memberId ?? '(no member ID)'} from ${data.insurer} (${data.source === 'MANUAL' ? 'typed by hand' : 'search'})`, tx);
+    await logAction(claimId, `Chose policy ${data.memberId ?? '(no member ID)'} from ${data.insurer} (${data.source === 'MANUAL' ? 'typed by hand' : data.source === 'EKA' ? 'live search through Eka Care' : 'search'})`, tx);
   });
 }
 

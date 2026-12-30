@@ -72,6 +72,8 @@ export interface PolicyData {
   coverLeft: number | null;
   roomRentLimit: number | null;
   coPayPercent: number | null;
+  inForce: boolean | null;
+  productName: string | null;
   source: 'FAKE' | 'EKA' | 'MANUAL';
 }
 
@@ -110,15 +112,15 @@ export interface ClaimDetail {
   history: { id: string; actor: string; action: string; createdAt: string }[];
 }
 
-export type ManualPolicy = Omit<PolicyData, 'source'>;
+export type ManualPolicy = Omit<PolicyData, 'source' | 'inForce' | 'productName'>;
 type ClaimRes = { claim: ClaimDetail };
 const post = (body: unknown) => ({ method: 'POST', body: JSON.stringify(body) });
 
 export const getClaim = (id: string) => api<ClaimRes>(`/claims/${id}`).then((r) => r.claim);
 export const searchPolicy = (id: string, type: 'MOBILE' | 'MEMBER_ID', value: string) =>
   api<{ results: PolicyData[] }>(`/claims/${id}/policy/search`, post({ type, value })).then((r) => r.results);
-export const chooseSearchedPolicy = (id: string, memberId: string) =>
-  api<ClaimRes>(`/claims/${id}/policy`, { method: 'PUT', body: JSON.stringify({ source: 'FAKE', memberId }) }).then((r) => r.claim);
+export const chooseSearchedPolicy = (id: string, memberId: string, source: 'FAKE' | 'EKA') =>
+  api<ClaimRes>(`/claims/${id}/policy`, { method: 'PUT', body: JSON.stringify({ source, memberId }) }).then((r) => r.claim);
 export const saveManualPolicy = (id: string, p: ManualPolicy) =>
   api<ClaimRes>(`/claims/${id}/policy`, { method: 'PUT', body: JSON.stringify({ source: 'MANUAL', ...p }) }).then((r) => r.claim);
 export const confirmPolicy = (id: string, namesConfirmed: boolean) =>

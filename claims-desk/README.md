@@ -99,6 +99,14 @@ The fake AI gives fixed test answers. To read real photos and scans with Google 
 
 Gemini then reads each uploaded paper and writes the PA email. On the free tier Google may use what you send to improve its products: fine for made-up test papers, but real patient papers need a billing-enabled project and privacy advice first.
 
+## Live policy lookup (Eka Care)
+
+The app can find real policies through Eka Care's NHCX (National Health Claims Exchange) APIs instead of the made-up ones:
+
+1. Create an account at https://console.eka.care, then Manage API Credentials, then create an API client.
+2. In `.env` set `POLICY_MODE=eka`, `EKA_CLIENT_ID`, `EKA_CLIENT_SECRET` (and `EKA_HIP_ID` if Eka gives you one). It uses the Eka sandbox until you change `EKA_BASE_URL`.
+3. Restart `npm run dev`. Policy search now asks the insurer live: is the policy in force today, and how much cover is left.
+
 ### Measure AI accuracy
 
 ```bash

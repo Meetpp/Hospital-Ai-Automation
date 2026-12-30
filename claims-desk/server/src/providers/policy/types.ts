@@ -9,6 +9,11 @@ export interface PolicyResult {
   coverLeft: number | null;
   roomRentLimit: number | null;
   coPayPercent: number | null;
+  /** The insurer's live answer: is the policy in force today? null = not known. */
+  inForce: boolean | null;
+  productName: string | null;
+  payerId: string | null;
+  externalId: string | null;
   source: 'FAKE' | 'EKA';
 }
 

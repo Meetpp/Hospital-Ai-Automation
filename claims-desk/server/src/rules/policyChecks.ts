@@ -8,6 +8,7 @@ export interface PolicyFacts {
   validUntil: string | null;
   coverLeft: number | null;
   roomRentLimit: number | null;
+  inForce?: boolean | null;
 }
 export interface ClaimFacts {
   patientName: string;
@@ -25,8 +26,12 @@ const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 export function checkPolicy(policy: PolicyFacts, claim: ClaimFacts, today = todayIso()): CheckResult[] {
   const results: CheckResult[] = [];
 
-  // 1. Policy covers today's date
-  if (!policy.validUntil) {
+  // 1. Policy covers today's date. The insurer's live "not in force" answer always wins.
+  if (policy.inForce === false) {
+    results.push({ code: 'POLICY_DATES', level: 'BLOCK', message: 'The insurer says this policy is not in force. It cannot be used.' });
+  } else if (policy.inForce === true && !policy.validUntil) {
+    results.push({ code: 'POLICY_DATES', level: 'OK', message: 'The insurer says the policy is in force today (checked live).' });
+  } else if (!policy.validUntil) {
     results.push({ code: 'POLICY_DATES', level: 'WARNING', message: `End date not known. ${UNKNOWN}.` });
   } else if (policy.validUntil < today) {
     results.push({ code: 'POLICY_DATES', level: 'BLOCK', message: `Policy ended on ${policy.validUntil}. It cannot be used.` });

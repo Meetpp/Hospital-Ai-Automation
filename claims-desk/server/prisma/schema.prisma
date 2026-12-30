@@ -133,6 +133,10 @@ model Policy {
   coverLeft     Int?
   roomRentLimit Int?
   coPayPercent  Int?
+  inForce       Boolean? // B6: the insurer's live answer through Eka Care (NHCX); null = not known
+  productName   String?
+  payerId       String? // NHCX participant code
+  externalId    String? // Eka policy_id, for later NHCX calls
   source        PolicySource
   claims        Claim[]
 }

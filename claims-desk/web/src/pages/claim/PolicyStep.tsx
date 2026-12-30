@@ -59,6 +59,8 @@ function PolicySummary({ policy, payer }: { policy: PolicyData; payer: ClaimDeta
       <div><dt>Member ID</dt><dd className="mono"><Value v={policy.memberId} /></dd></div>
       <div><dt>Insurer</dt><dd><Value v={policy.insurer} /></dd></div>
       <div><dt>TPA</dt><dd>{policy.tpa ?? 'None'}</dd></div>
+      {policy.productName && <div><dt>Product</dt><dd>{policy.productName}</dd></div>}
+      {policy.inForce !== null && <div><dt>Insurer says</dt><dd>{policy.inForce ? 'In force today (checked live)' : 'Not in force'}</dd></div>}
       <div><dt>Valid</dt><dd><Value v={policy.validFrom || policy.validUntil ? `${dateText(policy.validFrom) ?? '?'} – ${dateText(policy.validUntil) ?? '?'}` : null} /></dd></div>
       <div><dt>Cover left</dt><dd><Value v={rupees(policy.coverLeft)} /></dd></div>
       <div><dt>Room rent limit</dt><dd><Value v={policy.roomRentLimit !== null ? `${rupees(policy.roomRentLimit)} a day` : null} /></dd></div>
@@ -73,7 +75,7 @@ function PolicySummary({ policy, payer }: { policy: PolicyData; payer: ClaimDeta
           )}
         </dd>
       </div>
-      <div className="span-2 sub">Source: {policy.source === 'MANUAL' ? 'typed by staff' : policy.source === 'FAKE' ? 'policy search (test data)' : 'Eka Care'}</div>
+      <div className="span-2 sub">Source: {policy.source === 'MANUAL' ? 'typed by staff' : policy.source === 'FAKE' ? 'policy search (test data)' : 'live search through Eka Care (NHCX)'}</div>
     </dl>
   );
 }
@@ -156,11 +158,11 @@ function PolicyFinder({ claim, onSaved, onCancel }: { claim: ClaimDetail; onSave
     }
   }
 
-  async function choose(memberId: string) {
+  async function choose(memberId: string, source: 'FAKE' | 'EKA') {
     setBusy(true);
     setError(null);
     try {
-      onSaved(await chooseSearchedPolicy(claim.id, memberId));
+      onSaved(await chooseSearchedPolicy(claim.id, memberId, source));
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -197,10 +199,14 @@ function PolicyFinder({ claim, onSaved, onCancel }: { claim: ClaimDetail; onSave
             <li key={r.memberId} className="result">
               <div>
                 <b>{r.holderName ?? 'Name not known'}</b>
-                <div className="sub">{r.insurer}{r.tpa ? ` · via ${r.tpa}` : ''} · <span className="mono">{r.memberId}</span></div>
-                <div className="sub">Valid until {dateText(r.validUntil) ?? UNKNOWN} · Cover left {rupees(r.coverLeft) ?? UNKNOWN}</div>
+                <div className="sub">{r.insurer ?? 'Insurer not known'}{r.tpa ? ` · via ${r.tpa}` : ''} · <span className="mono">{r.memberId}</span></div>
+                {r.productName && <div className="sub">{r.productName}</div>}
+                <div className="sub">
+                  {r.inForce === true ? <b className="ok-text">In force (checked live)</b> : r.inForce === false ? <b className="bad-text">Not in force</b> : <>Valid until {dateText(r.validUntil) ?? UNKNOWN}</>}
+                  {' · '}Cover left {rupees(r.coverLeft) ?? UNKNOWN}
+                </div>
               </div>
-              <button className="btn btn-primary btn-small" disabled={busy || !r.memberId} onClick={() => r.memberId && choose(r.memberId)}>Use this</button>
+              <button className="btn btn-primary btn-small" disabled={busy || !r.memberId} onClick={() => r.memberId && choose(r.memberId, r.source === 'EKA' ? 'EKA' : 'FAKE')}>Use this</button>
             </li>
           ))}
         </ul>

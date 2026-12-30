@@ -1,7 +1,7 @@
 import { addDays, todayIso } from '../../rules/dates.js';
 import type { PolicyProvider, PolicyResult, PolicySearch } from './types.js';
 
-type FakeRow = { mobile: string } & Omit<PolicyResult, 'source' | 'validFrom' | 'validUntil'> & { fromDays: number; untilDays: number };
+type FakeRow = { mobile: string } & Omit<PolicyResult, 'source' | 'validFrom' | 'validUntil' | 'inForce' | 'productName' | 'payerId' | 'externalId'> & { fromDays: number; untilDays: number };
 
 const B = { insurer: 'Sample Health B', tpa: 'Sample TPA' };
 const A = { insurer: 'Sample Health A', tpa: null };
@@ -26,6 +26,10 @@ export class FakePolicyProvider implements PolicyProvider {
         ...rest,
         validFrom: addDays(today, fromDays),
         validUntil: addDays(today, untilDays),
+        inForce: null,
+        productName: null,
+        payerId: null,
+        externalId: null,
         source: 'FAKE' as const,
       }),
     );

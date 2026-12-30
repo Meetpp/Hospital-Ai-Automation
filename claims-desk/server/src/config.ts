@@ -17,6 +17,11 @@ const EnvSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
   POLICY_MODE: z.enum(['fake', 'eka']).default('fake'),
+  // Eka Care (NHCX) live policy lookup. Sandbox by default; production is https://api.eka.care
+  EKA_BASE_URL: z.string().url().default('https://api.dev.eka.care'),
+  EKA_CLIENT_ID: z.string().optional(),
+  EKA_CLIENT_SECRET: z.string().optional(),
+  EKA_HIP_ID: z.string().optional(), // the hospital's HIP ID, sent as X-Hip-Id
   EMAIL_MODE: z.enum(['fake', 'gmail']).default('fake'),
   STORAGE_DIR: z.string().optional(),
 });
@@ -29,6 +34,10 @@ if (!parsed.success) {
 }
 if (parsed.data.AI_MODE === 'gemini' && !parsed.data.GEMINI_API_KEY) {
   throw new Error('AI_MODE is "gemini" but GEMINI_API_KEY is empty. Set the key or use AI_MODE=fake.');
+}
+
+if (parsed.data.POLICY_MODE === 'eka' && (!parsed.data.EKA_CLIENT_ID || !parsed.data.EKA_CLIENT_SECRET)) {
+  throw new Error('POLICY_MODE is "eka" but EKA_CLIENT_ID or EKA_CLIENT_SECRET is empty. Set them or use POLICY_MODE=fake.');
 }
 
 export const config = parsed.data;
